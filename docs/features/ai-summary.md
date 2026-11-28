@@ -1,13 +1,12 @@
 # Feature: ai-summary(AI記事要約)
 
-> 状態: **In Progress(骨格実装済み・LLM接続待ち)** — 2026-06-14。
+> 状態: **実装済み・本番運用中**。要約は Gemini(`@ai-sdk/google`。`GEMINI_API_KEY` / `AI_SUMMARY_MODEL`)で取込とは別の cron が生成する。
 > 本機能は ADR-0005 で MVP 除外・将来フェーズとされた「AI要約(3行サマリー)」の実装。
 > 「本文取得して要約(全文は保存しない)」する方針は **ADR-0026(Accepted)** で確定。ADR-0005 の全文取得除外を部分 supersede する。
-> 実装の前提条件: **LLM API キーの用意**(未設定。実物比較・実生成はキー入手後)。
 
-## 実装状況(2026-06-14, キー不要部分)
+## 実装状況
 
-LLM キー無しで進められる骨格を実装済み。`typecheck` / `depcruise`(ADR-0010 依存方向)/ `biome` / 単体テスト6件すべてグリーン。
+以下は 2026-06-14 時点(キー不要部分)の記録。その後の解消分は直後の「その後の実装」を参照。LLM キー無しで進められる骨格を実装済み。`typecheck` / `depcruise`(ADR-0010 依存方向)/ `biome` / 単体テスト6件すべてグリーン。
 
 - **DB**: `db/schema/article-summaries.ts` + マイグレーション `db/migrations/0007_article_summaries.sql` / `0008_fat_nicolaos.sql`(**生成のみ・未適用**)
 - **domain**: `article-summary.ts`(エンティティ + `parseBullets` / `parseTags` の Zod 検証。`parseBullets` は「要点をまとめた要約です」等の中身のない定型行を検証前に除去し、全行該当なら failed=非表示にする)/ `article-summary-repository.ts` / `summary-generator.ts`(LLM Driven Port)/ `article-content-fetcher.ts`(本文取得 Port)
@@ -15,9 +14,16 @@ LLM キー無しで進められる骨格を実装済み。`typecheck` / `depcrui
 - **infrastructure**: `drizzle-article-summary-repository.ts`(upsert/findByArticleId/listPendingArticleIds)/ `llm-summary-generator.ts`(プロンプト整形 + lib/ai へ委譲。**二段構成 = 概要(overview, 1文)+ 補足の箇条書き(bullets) + タグ**。AI要約のベストプラクティス準拠: 本文のみ根拠で推測しない・第三者が客観的に解説・要約自体や一般論は書かない。概要は「です/ます」調の自然文で記事の性質に応じ結びを変える(紹介/解説/経験談/振り返り等。「〜内容です」固定や中身のない紹介は避ける)。箇条書きは概要を補う重複しない要点を**見出し(体言止め)+ 説明(です/ます調の具体的な1〜2文)**で。名詞の積み重ねを避け動詞を使い、文末を揃えない。文体・体裁は few-shot 出力例2件(技術の振り返り/イベント報告)で固定。タグは横断的な一般トピックを正式表記で0〜5個、表記ゆれ/上位下位重複を統一し、自社独自プロダクト名・イベント名・年号・分類一般語は使わない)/ `html-content-fetcher.ts`(素朴な本文抽出)
 - **web**: `queries.ts`(`getSummaryByArticleId`, 'use cache: remote' + 記事タグ。ADR-0042)/ `web/components/summary-view.tsx`(**概要文 + 箇条書き + 関連タグ + AI生成ラベル**。デザインは**案A=ティール地コールアウト内に概要リード + チェックマーク箇条書き**で確定)
 - **lib/ai**: `llm-client.ts`(ベンダー非依存 LLM クライアントのインターフェース + **未設定スタブ**。キー入手後にプロバイダ別アダプタを追加する seam)
-- **feed 連携**: `article-dialog.tsx` に `summary?: ReactNode` スロットを追加(feed は ai-summary を import しない・構造のみ)
+- **feed 連携**: 当初は `article-dialog.tsx` に `summary?: ReactNode` スロットを追加した。記事ダイアログは記事ページ(`/a/[id]`。ADR-0036)に置き換わり、現在は app 層の記事ページが `SummaryView` を直接描画する(feed は ai-summary を import しない)
 
-### キー入手後に必要な残作業
+### その後の実装(2026-06-14 時点の残作業の解消)
+
+- LLM アダプタ: `lib/ai/llm-client.ts` の Gemini アダプタ(Vercel AI SDK + `@ai-sdk/google`)。既定モデルは `DEFAULT_SUMMARY_MODEL`、`AI_SUMMARY_MODEL` で上書き。`GEMINI_API_KEY` 未設定の間は未設定クライアント(呼ぶと reject)
+- 生成バッチ: 取込とは独立した Trigger.dev の `generate-article-summaries`(毎時 10 分)。LLM 側の失敗・遅延が新着取込を止めないよう分離した。1 回の件数は `AI_SUMMARY_BATCH_LIMIT`(既定 10・最大 200。バックフィルは上限を一時的に上げて同じ cron を回す)
+- 生成待ち・失敗・未生成の UI: 記事ページは要約セクションを出さず、RSS 抜粋で成立させる(「準備中」表示は置かない)。カードは概要の代わりに RSS 抜粋を出し、タグ行を出さない
+- マイグレーション: 適用済み(本番運用中)
+
+### 2026-06-14 時点の残作業(記録)
 
 1. `lib/ai/llm-client.ts` にプロバイダ別アダプタ(Gemini / Claude)を実装し env で切替
 2. サンプル20〜30記事で実出力比較 → 初期モデル確定
@@ -29,7 +35,7 @@ LLM キー無しで進められる骨格を実装済み。`typecheck` / `depcrui
 
 ## 概要
 
-各記事の本文を取込時に取得し、LLM(Claude)で **3行の箇条書き要約** と **表示用の関連タグ** を事前生成する。ユーザーが記事カードを開いたときの記事ページ内に要約とタグを表示し、「外部リンクを踏む前に中身を把握できる」体験を提供する。
+各記事の本文を取込時に取得し、LLM で **概要(1文)+ 見出し付きの要点(1〜3件)** と **表示用の関連タグ** を事前生成する。概要とタグは一覧のカードに、要約の全体は記事ページ(`/a/[id]`)に表示し、「外部リンクを踏む前に中身を把握できる」体験を提供する。
 
 ## ユーザーストーリー
 
@@ -44,13 +50,13 @@ LLM キー無しで進められる骨格を実装済み。`typecheck` / `depcrui
 - 取込時バッチで全新着記事の本文を取得し、3行箇条書き要約を生成・永続化
 - 要約と同じ生成結果として、表示用の関連タグを最大5件生成・永続化
 - 記事ページ(`app/(app)/a/[id]/page.tsx`)内に要約セクションを表示
-- 記事カードに表示用の関連タグを表示(要約 bullets はカードに出さず記事ページのみ)
+- 記事カードに要約の概要(`overview`。無ければ RSS 抜粋)と関連タグを表示(要約 bullets はカードに出さず記事ページのみ)
 - 要約は AI 生成であることの明示(ラベル + 出典は元記事)
 - 生成失敗・本文取得失敗時のフォールバック(要約なしでも記事ページは成立する)
 
 ### 含まない(将来)
 
-- フィードカード上での要約 bullets 表示 / 要約トグル(カードはタグのみ・bullets は記事ページ)
+- フィードカード上での要約 bullets 表示 / 要約トグル(カードは概要とタグのみ・bullets は記事ページ)
 - ユーザーによるオンデマンド再生成・言語切替
 - 要約の多言語化(初期は日本語固定)
 
@@ -80,24 +86,24 @@ ADR-0035 でカードのタグを AI バッジに置き換えたが、その後�
 | 要約ソース | **本文を取得して要約**(RSS抜粋では精度不足。全文は保存せず一時利用) |
 | 生成タイミング | **取込時にバッチ事前生成**(Trigger.dev の RSS 取得タスクに後続。表示は即時) |
 | 表示箇所 | **要約 bullets は記事ページ内**。**関連タグは記事カード + 記事ページ**の両方に表示 |
-| 要約フォーマット | **3行の箇条書き**(ADR-0005 の想定どおり) |
+| 要約フォーマット | 当初は **3行の箇条書き**(ADR-0005 の想定どおり)。現在は **概要 1 文 + 見出し付きの要点 1〜3 件**(`overview` + `bullets: {heading, detail}[]`) |
 | 関連タグ | **表示用タグを最大5件**(検索/分類用途には使わない)。カードは先頭3件を1行表示、全件は記事ページ |
 
 ## 画面/UI
 
-- 記事ページ(`app/(app)/a/[id]/page.tsx`)に「AI要約」セクションを追加。ヒーロー画像と RSS 抜粋の間、保存アクションより上。
-- デスクトップ(`CenterDialog`)/ モバイル(`SheetDialog`)で共通の `DialogPanels` に差し込むため、両ブレークポイントで同時に出る。
-- 記事プレビューページ `/a/[id]`(共有リンクの着地先)でも、ヒーロー画像の下に同じ `SummaryView` を描画する。さらに `meta description` と Article JSON-LD の `description` を要約 `overview` 優先にして、アグリゲータの薄い複製ページにならないよう独自テキストで価値を持たせる(ADR-0031)。`app/a/[id]/page.tsx` が `getSummaryByArticleId` で取得(app 合成層)。
-- 要素:
-  - 見出し: 「AI要約」+ AI生成バッジ(自動生成・元記事ではない旨)
-  - 本体: 3つの箇条書き(各1行)
-  - 関連タグ: 最大5件の小さなチップ(表示用。クリック検索やフィルタはしない)
-  - 注記: 「元記事の内容を AI が要約したものです。正確性は保証されません」+ 元記事リンク導線(既存の「元記事を開く」を流用)。文節単位で折る(`word-break: auto-phrase`。モバイル幅で「保証されませ / ん。」と語の途中で割れていたため)
+- 記事ページ(`app/(app)/a/[id]/page.tsx`)のタイトルの直下(元記事の画像・アクション行より上)に `SummaryView` を描画する。要約が無い記事は代わりに RSS 抜粋を出す(要約の直下に抜粋を並べるとノイズになるため、両方は出さない)。`meta description` と Article JSON-LD の `description` も要約 `overview` を優先し、アグリゲータの薄い複製ページにならないよう独自テキストで価値を持たせる(ADR-0031)。取得は app 合成層で `getSummaryByArticleId`(記事と並列)
+- 一覧のカードは概要(`overview`)を 2 行で出し、タグを先頭 3 件だけ 1 行で出す(`docs/features/feed.md` の「カード要素」)
+- `SummaryView` の要素(ティール左罫のコールアウト。teal は塗らず線と文字色だけ。ADR-0035):
+  - ラベル: 「AI要約」(Sparkles アイコン + 11.5px 太字の teal)
+  - 概要: 1 文(15px)
+  - 要点: チェックアイコン + 見出し(太字)+ 説明(muted)を 1〜3 件
+  - 関連タグ: 最大5件の輪郭バッジ。各タグはフィードの `?tag=` 絞り込みへのリンク(カードのタグと同じ部品・同じフォーカス表示。ADR-0027)
+  - 注記: 「元記事の内容を AI が要約したものです。正確性は保証されません。」(muted)。文節単位で折る(`word-break: auto-phrase`。モバイル幅で「保証されませ / ん。」と語の途中で割れていたため)。元記事への導線はアクション行の「元記事を開く」
 
 ### 状態のバリエーション
 
-- 要約あり(通常): 3行を表示
-- 要約生成待ち(取込直後でまだバッチ未処理): 「要約を準備中」プレースホルダ or セクション非表示(下記「未決事項」)
+- 要約あり(通常): 概要 + 要点 + タグ + 注記を表示
+- 要約生成待ち(取込直後でまだバッチ未処理): セクションを出さず RSS 抜粋を出す(「準備中」表示は置かない)
 - 本文取得失敗 / 生成失敗: 要約セクションを出さない(記事ページは RSS 抜粋で成立)
 - 取込より前の既存記事(バックフィル前): 要約なし扱い
 
@@ -134,11 +140,11 @@ getSummaryByArticleId(articleId: string): Promise<ArticleSummary | null>  // 'us
 // features/ai-summary/application(取込バッチから呼ぶ usecase)
 generateSummary(input: { articleId, url, title, rssExcerpt }): Promise<Result<ArticleSummary, SummaryError>>
 //   1. 本文取得(infrastructure: fetcher + 抽出)→ 失敗時は rss_excerpt にフォールバック
-//   2. LLM 呼び出し(infrastructure: Claude クライアント)→ 3 bullets + display tags
+//   2. LLM 呼び出し(infrastructure: lib/ai の LlmTextClient。既定は Gemini)→ overview + bullets + display tags
 //   3. Repository で upsert(status=ready / failed)
 ```
 
-- バッチ呼び出し口: Trigger.dev タスク(RSS 取込 `fetch-feed-articles` の後続、または専用 `summarize-new-articles`)。`jobs/` 配下。新着 upsert された記事 ID を入力に、未要約(`article_summaries` 不在 or status=failed の再試行対象)だけ処理。
+- バッチ呼び出し口: 取込とは独立した Trigger.dev の `generate-article-summaries`(`trigger/`。毎時 10 分)。`listPendingArticleIds` で未要約の記事だけを処理する。
 - LLM クライアントは `lib/`(横断 infrastructure)に置き、sink/usecase へ注入(`lib/` は `features/` を import しない原則を維持)。
 - カードのタグは専用クエリを足さず、app 合成層(`getFeedPageData`)が先取得して `ComposedArticle.summary` に載せた要約の `tags` を再利用する(要約の先取得はカードのちらつき解消で既に導入済み)。タグ無し(要約なし / 未生成)はカードでチップ行ごと非表示。
 
@@ -160,7 +166,7 @@ generateSummary(input: { articleId, url, title, rssExcerpt }): Promise<Result<Ar
 - 本文が極端に短い/取得できない → rss_excerpt フォールバック、なお不足なら failed
 - LLM がハルシネーション/フォーマット逸脱 → Zod 検証で弾き failed(壊れた要約を出さない)
 - 同一記事への並行バッチ → UNIQUE + upsert で収束
-- 取込直後でバッチ未処理 → 要約なし状態の UI(プレースホルダ方針は未決)
+- 取込直後でバッチ未処理 → 要約セクションを出さず RSS 抜粋で表示(次の生成 cron で記事タグが無効化されて要約に置き換わる)
 - コスト急増(大量新着) → バッチに件数/レート上限、優先度(人気記事優先)は将来
 
 ## メトリクス
@@ -171,14 +177,14 @@ generateSummary(input: { articleId, url, title, rssExcerpt }): Promise<Result<Ar
 - LLM トークン消費・コスト(モデル別)
 - 平均生成レイテンシ(取込→要約 ready までの遅延)
 
-## 未決事項(実装前に確定が必要)
+## 未決事項(要件定義時点。解消済みのものは打ち消し)
 
 1. ~~**新 ADR**: 全文取得除外を部分 supersede する ADR~~ → **ADR-0026 で確定済み(Accepted)**。要約ソースは「本文を取込時に一時取得・全文非保存」。
 2. **モデル選定**: 実測ボリューム(総892件・272件/月)ではコストはどのモデルでも誤差(月額 最大でも数百円・バックフィル1回 ¥500〜)。料金ではなく日本語3行要約の品質で選ぶ。**プロバイダ非依存ポート + 最安ティア(Gemini Flash-Lite 系 もしくは `claude-haiku-4-5`)起点**とし、サンプル20〜30記事の実出力比較で確定(ADR-0026)。**実物比較には LLM API キーが未設定のため、キー入手が前提**。
 3. **本文抽出方式**: HTML から本文抽出(Readability 系 vs 自前)。取得失敗ドメインの扱い。
-4. **生成待ちの UI**: バッチ未処理記事でセクションを「準備中」表示するか、単に非表示にするか。
+4. ~~**生成待ちの UI**~~ → 非表示(記事ページは RSS 抜粋で成立させる)で確定。
 5. **バックフィル**: 既存記事への遡及生成をやるか(件数とコスト見積もり)。
-6. **専用バッチ vs 取込タスク内**: `fetch-feed-articles` に内包するか独立タスクにするか(失敗分離・リトライの観点で独立を推奨)。
+6. ~~**専用バッチ vs 取込タスク内**~~ → 独立タスク `generate-article-summaries` で確定(失敗分離)。
 
 ## 関連
 
