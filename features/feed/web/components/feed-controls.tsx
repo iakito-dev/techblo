@@ -1,13 +1,13 @@
 'use client';
 
 import { Button, Dropdown, Label } from '@heroui/react';
-import { CalendarDays, ChevronDown, ListFilter, Rss } from 'lucide-react';
+import { CalendarDays, ChevronDown, CircleCheck, ListFilter, Rss } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import type { Key, ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { CompanyFavicon } from '@/components/ui/company-favicon';
 import { matchesCompanyName } from '@/shared/company-name-match';
-import type { FeedSort, PopularPeriod } from '../../domain/feed-sort';
+import type { FeedSort, PopularPeriod, ReadFilterMode } from '../../domain/feed-sort';
 import {
   buildCategoryTabHref,
   categoryTabLabel,
@@ -37,6 +37,8 @@ type FeedControlsViewProps = {
   searchSlot?: ReactNode;
   /** マイフィードフィルタ(ライブ版のみ。既定版は URL 非依存のため差し込まない)。 */
   userFeedSlot?: ReactNode;
+  /** 未読/既読フィルタ(ライブ版は URL の状態、既定版は「すべて」固定のトリガー)。 */
+  readStatusSlot?: ReactNode;
   /** 適用中のカテゴリ・未読/既読・タグのチップ。いずれか指定時のみ(ライブ版のみ)。ツールバーの下に1行足す。 */
   filterChipsSlot?: ReactNode;
   companies: FilterCompany[];
@@ -55,8 +57,8 @@ type FeedControlsViewProps = {
 };
 
 /**
- * タブレット(md〜lg)の1行ツールバー(企業フィルタ + 並び替え + 集計期間)。
- * 並び替えタブ(左)/ 期間ドロップダウン・企業フィルタ(右)。
+ * タブレット(md〜lg)の1行ツールバー(企業フィルタ + 並び替え + 集計期間 + 未読/既読)。
+ * 並び替えタブ(左)/ 期間・未読/既読のドロップダウン・企業フィルタ(右)。
  * 状態は URL に持たせ、view-model 経由で更新する(再マウントせず page=1 同期。ADR-0016)。
  * 企業フィルタは本番同様の単一選択(?company=slug)。
  * モバイル(<md)は MobileFeedControls(検索行 + チップ行 + 絞り込みシート)に分離した。
@@ -82,6 +84,7 @@ export function FeedControls({
     <FeedControlsView
       searchSlot={<FeedSearchBox />}
       userFeedSlot={userFeeds.length > 0 ? <UserFeedFilter userFeeds={userFeeds} /> : undefined}
+      readStatusSlot={<ReadStatusFilter />}
       filterChipsSlot={<ActiveFilterChips />}
       companies={companies}
       sort={sort}
@@ -127,6 +130,14 @@ export function DefaultFeedControls({ companies }: { companies: FilterCompany[] 
   return (
     <FeedControlsView
       searchSlot={<DefaultFeedSearchBox />}
+      // ライブ版と同じ幅のトリガーを置き、ストリームで差し替わったときに検索欄の幅が動かないようにする
+      readStatusSlot={
+        <ReadStatusDropdown
+          status="all"
+          onSelect={(next) => next !== 'all' && navigate(`/?read=${next}`)}
+          pending={isPending}
+        />
+      }
       companies={companies}
       sort="latest"
       period="all"
@@ -176,6 +187,7 @@ function ActiveFilterChips() {
 function FeedControlsView({
   searchSlot,
   userFeedSlot,
+  readStatusSlot,
   filterChipsSlot,
   companies,
   sort,
@@ -246,6 +258,7 @@ function FeedControlsView({
               pending={periodPending}
             />
           )}
+          {readStatusSlot}
           <CompanyFilter
             companies={companies}
             company={company}
@@ -477,6 +490,76 @@ function PeriodDropdown({
               onMouseEnter={() => onPrefetch(value)}
               onFocus={() => onPrefetch(value)}
             >
+              <Label>{label}</Label>
+              <Dropdown.ItemIndicator />
+            </Dropdown.Item>
+          ))}
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
+  );
+}
+
+const READ_STATUS_OPTIONS: { value: ReadFilterMode; label: string }[] = [
+  { value: 'all', label: 'すべての記事' },
+  { value: 'unread', label: '未読' },
+  { value: 'read', label: '既読' },
+];
+
+/**
+ * 未読/既読フィルタ(?read=。HeroUI Dropdown / 単一選択)。タブレット(md〜lg)のツールバー用。
+ * モバイルは絞り込みシートの「ステータス」、デスクトップはサイドバーの「未読・既読」から選べるが、
+ * タブレットにはサイドバーもシートも無く、以前は共有リンクのチップで解除する以外に触れなかった
+ * (未読だけを順に読む使い方ができなかった)。状態は絞り込みシートと同じ useFeedFilters(URL)が持つ。
+ */
+function ReadStatusFilter() {
+  const { status, setStatus, isPending } = useFeedFilters();
+  return <ReadStatusDropdown status={status} onSelect={setStatus} pending={isPending} />;
+}
+
+/** 未読/既読ドロップダウンの見た目本体。状態・操作は props で受ける(ライブ版・既定版で共用)。 */
+function ReadStatusDropdown({
+  status,
+  onSelect,
+  pending,
+}: {
+  status: ReadFilterMode;
+  onSelect: (next: ReadFilterMode) => void;
+  pending: boolean;
+}) {
+  const currentLabel = READ_STATUS_OPTIONS.find((o) => o.value === status)?.label ?? 'すべての記事';
+
+  return (
+    <Dropdown>
+      <Button
+        variant="outline"
+        isDisabled={pending}
+        aria-label={`未読・既読で絞り込み(${currentLabel})`}
+        className="bg-bg-surface h-11 shrink-0 gap-1.5 rounded-sm font-medium shadow-xs"
+      >
+        <CircleCheck className="text-fg-muted size-4 shrink-0" />
+        {/* 絞り込んでいない間は 960px 未満でアイコンだけにする。タブレットのツールバーは人気順だと
+            期間ドロップダウンも並び、ラベルまで出すと検索欄が「記事」しか読めない幅まで縮むため。
+            未読・既読を選んでいる間は状態が分かるよう常にラベルを出す。 */}
+        <span className={`whitespace-nowrap ${status === 'all' ? 'max-[959px]:sr-only' : ''}`}>
+          {currentLabel}
+        </span>
+        <ChevronDown className="text-fg-subtle size-4 shrink-0" />
+      </Button>
+      <Dropdown.Popover className="w-40 rounded-sm">
+        <Dropdown.Menu
+          aria-label="未読・既読で絞り込み"
+          className="rounded-sm"
+          selectionMode="single"
+          selectedKeys={[status]}
+          onSelectionChange={(keys) => {
+            if (keys === 'all') return;
+            const key = [...keys][0];
+            if (key) onSelect(key as ReadFilterMode);
+          }}
+        >
+          {READ_STATUS_OPTIONS.map(({ value, label }) => (
+            <Dropdown.Item key={value} id={value} textValue={label}>
               <Label>{label}</Label>
               <Dropdown.ItemIndicator />
             </Dropdown.Item>
