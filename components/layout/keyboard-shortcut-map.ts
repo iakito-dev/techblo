@@ -15,6 +15,8 @@ const GO_TARGETS: Record<string, string> = {
   h: '/',
   // 人気順はフィードと並ぶ主要な一覧。期間は付けず、既定(全期間)で開く。
   p: '/?sort=popular',
+  // 未読はキャッチアップの主動線。g p と同じく他の絞り込みは引き継がず、素の未読一覧を開く。
+  u: '/?read=unread',
   b: '/bookmarks',
   f: '/favorites',
   r: '/history',
@@ -120,6 +122,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       { keys: ['g', 'h'], label: 'フィードへ', sequence: true },
       { keys: ['g', 'p'], label: '人気の記事へ', sequence: true },
+      { keys: ['g', 'u'], label: '未読の記事へ', sequence: true },
       { keys: ['g', 'b'], label: 'あとで読むへ', sequence: true },
       { keys: ['g', 'f'], label: 'お気に入りへ', sequence: true },
       { keys: ['g', 'r'], label: '閲覧履歴へ', sequence: true },

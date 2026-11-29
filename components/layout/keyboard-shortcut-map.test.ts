@@ -53,6 +53,7 @@ describe('resolveShortcut', () => {
     expect(resolveShortcut({ key: '/', ...none }).action).toEqual({ type: 'focus-search' });
     expect(resolveShortcut({ key: '?', ...none }).action).toEqual({ type: 'toggle-help' });
     expect(resolveShortcut({ key: 'x', ...none }).action).toBeNull();
+    expect(resolveShortcut({ key: 'u', ...none }).action).toBeNull();
   });
 
   test('g は待ち状態に入りアクションを返さない', () => {
@@ -63,6 +64,7 @@ describe('resolveShortcut', () => {
     const cases = {
       h: '/',
       p: '/?sort=popular',
+      u: '/?read=unread',
       b: '/bookmarks',
       f: '/favorites',
       r: '/history',
