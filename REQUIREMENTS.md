@@ -65,12 +65,12 @@
 | 7 | e-dash Tech Blog | `https://zenn.dev/p/edash_tech_blog/feed` | 抜粋 |
 
 ### MVPから除外(将来フェーズで検討)
-- **Anthropic** / **Claude日本語ブログ** — 公式RSS無し。HTMLスクレイピングが必要なため次フェーズで対応
+- **Anthropic** / **Claude日本語ブログ** — 公式RSS無し。HTMLスクレイピングが必要なため次フェーズで対応(その後、Engineering ブログはコミュニティ製フィード経由で取り込み済み。`scripts/seed.ts` の `anthropic-engineering`)
 - **OpenAI** — RSSはあるが、AI企業対応は次フェーズでまとめて追加予定
 
 ### 補足事項
 - **本文抽出**: Full contentでないフィード(LINEヤフー、DeNA、サーバーワークス、クラスメソッド)はAI要約精度のため、記事URLからHTMLを取得し本文抽出(`@mozilla/readability` 等)
-- **クラスメソッド記事量**: DevelopersIOは1日数十本ペース。表示量調整や著者/タグでのフィルタ機能を後で検討
+- **クラスメソッド記事量**: DevelopersIOは1日数十本ペース。表示量調整や著者/タグでのフィルタ機能を後で検討(現在は `scripts/seed.ts` で取り込みを止めている(`enabled: false`))
 
 ## 5. 非機能要件
 
@@ -78,18 +78,20 @@
 |---|---|
 | デバイス | レスポンシブWeb(モバイル/PC両対応) |
 | パフォーマンス | 初期表示2秒以内目標 |
-| RSS更新頻度 | 1時間〜数時間に1回(要検討) |
+| RSS更新頻度 | 1時間に1回(Trigger.dev の cron `fetch-feed-articles`) |
 | ホスティング | 個人運用前提でコスト最小化 |
 
 ## 6. 未決事項 / 次フェーズで検討
 
-- 認証プロバイダー(Google / GitHub / 両方)
-- 技術スタック選定
-- ホスティング先(Vercel, Cloudflare, Render等)
-- AI要約に使用するLLM(Claude Haiku / GPT-4o-mini 等)
-- タグ/カテゴリ機能(Frontend, AI, SRE等での分類)
-- 検索機能(タイトル/本文/要約)
-- 新着通知(メール/Webプッシュ)
+> 要件定義時点の一覧。決まったものは取り消し線 + 決定内容と ADR を添えている(現状の仕様は `docs/features/*.md` が真実源)。
+
+- ~~認証プロバイダー(Google / GitHub / 両方)~~ → Google / GitHub / Discord(Better Auth)
+- ~~技術スタック選定~~ → `TECH_STACK.md`(ADR-0001)
+- ~~ホスティング先(Vercel, Cloudflare, Render等)~~ → Vercel + Supabase Postgres(ADR-0033)
+- ~~AI要約に使用するLLM(Claude Haiku / GPT-4o-mini 等)~~ → Gemini(Vercel AI SDK 経由で差し替え可能。ADR-0026)
+- ~~タグ/カテゴリ機能(Frontend, AI, SRE等での分類)~~ → AI生成タグ(ADR-0027 / 0032)と職能カテゴリ(ADR-0034)
+- 検索機能(タイトル/本文/要約)— タイトル・抜粋・企業名・AI要約の概要/タグの部分一致は実装済み(ADR-0022)。本文は未対応
+- 新着通知(メール/Webプッシュ)— 未実装。代わりに公開 RSS を企業・タグ・カテゴリ別に配信(ADR-0039)
 - 海外テックブログの取り込み(Netflix, Uber, Airbnb等)
 - 翻訳機能の要否
 
