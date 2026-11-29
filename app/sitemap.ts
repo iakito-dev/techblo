@@ -9,7 +9,7 @@ const MAX_ARTICLES = 10_000;
 /**
  * sitemap.xml を生成する(App Router のファイル規約)。
  * 公開対象の静的ページ + 直近の記事ページ(/a/[id])を列挙する。
- * 認証・ユーザー固有ページ(/settings, /bookmarks, /favorites, /login, /signup)は
+ * 認証・ユーザー固有ページ(/settings, /bookmarks, /favorites, /history, /login, /signup)は
  * robots.ts で拒否しているのでここにも含めない。
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
