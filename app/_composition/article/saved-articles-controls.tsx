@@ -7,6 +7,8 @@ import type { SavedSort } from './saved-articles-filter';
 
 const SORT_OPTIONS: { value: SavedSort; label: string }[] = [
   { value: 'savedAt', label: '保存した順(新しい順)' },
+  // あとで読むを「溜まった古い順に消化する」読み方(キュー)向け
+  { value: 'savedAtAsc', label: '保存した順(古い順)' },
   { value: 'publishedAtDesc', label: '公開日が新しい順' },
   { value: 'publishedAtAsc', label: '公開日が古い順' },
 ];
