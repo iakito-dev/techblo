@@ -45,7 +45,7 @@ export default function Page() {
 | `/login` | Static |
 | `/bookmarks` | Dynamic SSR |
 | `/settings` | Dynamic SSR |
-| 利用規約・プライバシー(将来) | Static |
+| `/lp`・`/about`・`/privacy`・`/terms` | Static |
 
 ## 3. キャッシュ層
 
