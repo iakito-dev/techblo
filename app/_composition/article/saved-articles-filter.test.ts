@@ -57,6 +57,16 @@ describe('filterAndSortSaved', () => {
     expect(ids(filterAndSortSaved(list, (x) => x, '', 'savedAt'))).toEqual(['a', 'b', 'c']);
   });
 
+  test('savedAtAsc は入力順(保存した日の新しい順)の逆にする', () => {
+    expect(ids(filterAndSortSaved(list, (x) => x, '', 'savedAtAsc'))).toEqual(['c', 'b', 'a']);
+  });
+
+  test('savedAtAsc でも絞り込みを先にかけ、入力配列は変更しない', () => {
+    const copy = [...list];
+    expect(ids(filterAndSortSaved(list, (x) => x, 'b', 'savedAtAsc'))).toEqual(['b']);
+    expect(list).toEqual(copy);
+  });
+
   test('公開日の降順・昇順', () => {
     expect(ids(filterAndSortSaved(list, (x) => x, '', 'publishedAtDesc'))).toEqual(['b', 'a', 'c']);
     expect(ids(filterAndSortSaved(list, (x) => x, '', 'publishedAtAsc'))).toEqual(['c', 'a', 'b']);

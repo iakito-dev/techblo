@@ -1,4 +1,4 @@
-export type SavedSort = 'savedAt' | 'publishedAtDesc' | 'publishedAtAsc';
+export type SavedSort = 'savedAt' | 'savedAtAsc' | 'publishedAtDesc' | 'publishedAtAsc';
 
 /** 絞り込み・並び替えに必要な最小の形。ArticleCard と ArticleSummaryDto から組み立てる。 */
 export type SavedFilterItem = {
@@ -30,7 +30,8 @@ export function matchesSavedQuery(item: SavedFilterItem, query: string): boolean
 
 /**
  * 絞り込み → 並び替え。入力配列は変更しない。
- * 'savedAt' は入力順(= 保存した日の新しい順)をそのまま保つ。
+ * 'savedAt' は入力順(= 保存した日の新しい順)をそのまま保ち、'savedAtAsc' はその逆順にする
+ * (保存日時は持たず、入力順だけが保存した順の情報)。
  */
 export function filterAndSortSaved<T>(
   items: readonly T[],
@@ -40,6 +41,7 @@ export function filterAndSortSaved<T>(
 ): T[] {
   const filtered = items.filter((v) => matchesSavedQuery(toItem(v), query));
   if (sort === 'savedAt') return filtered;
+  if (sort === 'savedAtAsc') return filtered.reverse();
   const dir = sort === 'publishedAtDesc' ? -1 : 1;
   return filtered.sort(
     (a, b) => dir * (toItem(a).publishedAt.getTime() - toItem(b).publishedAt.getTime()),
