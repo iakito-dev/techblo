@@ -183,6 +183,7 @@ trackArticleView(input: { articleId: string }): Promise<Result<void, FeedError>>
 - 入力中(input / textarea / select / contenteditable)、IME 変換中(`isComposing`)、⌘/Ctrl/Alt 付きでは発火しない。ダイアログ表示中は `?` 以外を無視する。
 - 対象の目印は data 属性: カード `data-article-card` + `data-article-url`、タイトルリンク `data-article-link`、保存ボタン `data-shortcut-action="bookmark|favorite"`、記事ページの主記事 `data-article-main`、検索ボックス `data-feed-search`。
 - lg 未満では UI(サイドバー行)を出さないが、キー自体は動作する。
+- 同じ遷移先のうち あとで読む・未読・人気・お気に入り は、PWA マニフェスト(`app/manifest.ts`)の `shortcuts` にも載せ、インストールしたアプリのアイコン長押し(Android)・タスクバー / Dock の右クリック(デスクトップ)から直接開けるようにする。
 
 ## エッジケース
 
