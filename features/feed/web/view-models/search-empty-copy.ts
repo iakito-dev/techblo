@@ -1,4 +1,5 @@
 import type { FeedSort, PopularPeriod, ReadFilterMode } from '../../domain/feed-sort';
+import { splitSearchTerms } from '../../domain/search-terms';
 
 export type SearchEmptyCopy = {
   hint: string;
@@ -45,6 +46,14 @@ export function resolveSearchEmptyCopy({
     readMode !== 'all';
 
   if (!hasFilter) {
+    // 検索は空白区切りの全語を含む記事に絞る(AND)。語を並べるほど狭まるので、複数語のときは
+    // 「表記を変えて」より先に「語を減らす」を勧める(1 語ずつなら見つかる記事が多い)。
+    if (splitSearchTerms(query.normalize('NFKC')).length > 1) {
+      return {
+        hint: '複数の語は、すべてを含む記事に絞り込みます。語を減らすと見つかるかもしれません。',
+        searchAllHref: null,
+      };
+    }
     return {
       hint: '別のキーワードや、英語・カタカナなど表記を変えて検索してみてください。',
       searchAllHref: null,
