@@ -123,6 +123,7 @@ export function ReadingHistoryView({
                       article={article}
                       overview={summary?.overview ?? null}
                       tags={summary?.tags ?? []}
+                      highlight={query}
                       actions={
                         <ArticleActions
                           articleId={article.id}
