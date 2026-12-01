@@ -252,6 +252,7 @@ PostHog のイベント(一覧と規約は [observability.md §4](../architectur
   2. 足りなければ同じ企業の新着で補完(自身とタグ一致済みを除く。`list({ sort: 'latest', companyIds, limit: limit + 1 })`)
   3. 対象記事が無ければ空配列
 - 自身・削除済み・要約が ready でない記事は含めない。タグの表記ゆれは取りこぼす(類義語展開はしない)。
+- 関連記事の後ろ(関連記事が 0 件ならアクション行の後ろ)に、記事の職能カテゴリ(`article_summaries.category`。ADR-0034)で絞ったフィード `/?category=<key>` への文字リンク「<カテゴリ名>の記事をもっと見る →」を出す(`CategoryMoreLink`。表記はトップの棚の「もっと見る」と同じ)。関連記事はタグの重なりで選ぶ最大 6 件なので、読み終えた人が同じ領域の記事を続けて読む行き先が無く、モバイルにはカテゴリの入口自体が無かったため。カテゴリは `ArticleSummaryDto.category` で受け取り、未分類(分類は要約生成と非同期に埋まる)・要約なしの記事では出さない。当たり判定は 44px
 - キャッシュ: `getRelatedArticles` は `'use cache: remote'` + `cacheTag(article(id))` + `cacheLife('days')`(`feed` タグは cron で毎時数回無効化され、Runtime Cache の書き込みが増えるため外した。ADR-0047)。`tags` に索引は張らず、インスタンス間で共有されるキャッシュで1記事1回の走査に抑える(in-memory の `'use cache'` だとインスタンスの数だけ走査が走る。ADR-0042)。失敗(Result err・例外)は `logger.warn` して `cacheLife('minutes')` で `[]` を返し、記事ページを落とさない。
 - シグネチャ: `listRelatedArticles(deps)(articleId, limit = RELATED_ARTICLES_LIMIT): Promise<Result<ArticleCard[], FeedError>>`(`features/feed/application/list-related-articles.ts`)。
 - id は呼び出し側(ページ)で UUID 検証済みのものだけを渡す(不正形式は DB エラーになる)。
