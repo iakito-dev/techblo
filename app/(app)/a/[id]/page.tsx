@@ -24,6 +24,7 @@ import { toExcerpt } from '@/features/feed/web/strip-html';
 import { CACHE_TAGS } from '@/lib/cache/tags';
 import { articleJsonLd } from '@/lib/seo';
 import { resolveBaseUrl } from '@/lib/site-url';
+import { type ArticleCategory, getCategoryDefinition } from '@/shared/categories';
 import { formatDateTime, formatRelative, toIsoDateTime } from '@/shared/date';
 import { MOBILE_GUTTER_CLASS } from '@/shared/layout';
 import { isUuid } from '@/shared/uuid';
@@ -305,6 +306,7 @@ async function ArticleContent({ params }: { params: Promise<{ id: string }> }) {
         <Suspense fallback={null}>
           <RelatedArticlesSection articles={relatedPromise} />
         </Suspense>
+        {summary?.category && <CategoryMoreLink category={summary.category} />}
       </aside>
     </div>
   );
@@ -345,6 +347,26 @@ function HatenaEntryLink({ url, count }: { url: string; count: number }) {
       <span className="sr-only">(新しいタブで開く)</span>
       <ExternalLink aria-hidden="true" className="size-3" />
     </a>
+  );
+}
+
+/**
+ * 記事の職能カテゴリ(ADR-0034)で絞ったフィードへの「もっと見る」。関連記事はタグの重なりで選ぶ
+ * 最大6件(ADR-0037)なので、読み終えた人が「同じ領域の記事をもっと」読みたいときの行き先が
+ * 無かった(カテゴリはデスクトップの棚・サイドバーにしか入口が無く、モバイルには無い)。
+ * 表記はトップの棚の「もっと見る」と同じ「→」付きの文字リンクにし、関連記事の後ろ(関連記事が
+ * 無ければアクション行の後ろ)に置く。未分類の記事(分類は要約と非同期に埋まる)は出さない。
+ * 当たり判定はモバイルで押しやすい 44px を確保する。
+ */
+function CategoryMoreLink({ category }: { category: ArticleCategory }) {
+  const { label } = getCategoryDefinition(category);
+  return (
+    <Link
+      href={`/?category=${category}`}
+      className="text-fg-default hover:text-accent mt-4 inline-flex min-h-11 touch-manipulation items-center text-sm font-semibold transition-colors after:content-['_→'] xl:mt-3"
+    >
+      {label}の記事をもっと見る
+    </Link>
   );
 }
 
