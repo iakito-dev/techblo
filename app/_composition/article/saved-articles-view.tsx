@@ -1,6 +1,6 @@
 'use client';
 
-import { Bookmark, Heart, Search } from 'lucide-react';
+import { Bookmark, Heart } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
@@ -14,6 +14,7 @@ import { FEED_GAP_CLASS } from '@/features/feed/web/feed-grid-classes';
 import { ActionButtons } from './article-actions';
 import { SavedSearchInput, SavedSortDropdown } from './saved-articles-controls';
 import { filterAndSortSaved, type SavedSort } from './saved-articles-filter';
+import { SavedFilterEmptyState } from './saved-filter-empty-state';
 import { trackSaveChange } from './track-save';
 import { type GuestSaveKind, setGuestSave, useGuestSaves } from './use-guest-saves';
 
@@ -221,17 +222,7 @@ export function SavedArticlesView({
           </Button>
         </div>
       ) : matchedCount === 0 && isFiltering ? (
-        <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-          <div className="bg-bg-surface-2 text-fg-muted grid size-16 place-items-center rounded-xl">
-            <Search className="size-8" />
-          </div>
-          <p className="text-fg-default mt-5 text-lg font-bold text-balance [word-break:auto-phrase]">
-            一致する記事がありません
-          </p>
-          <Button variant="primary" size="md" onClick={() => setQuery('')} className="mt-6">
-            絞り込みをクリア
-          </Button>
-        </div>
+        <SavedFilterEmptyState query={query} onClear={() => setQuery('')} />
       ) : (
         <>
           <div className={`feed-grid ${FEED_GAP_CLASS}`}>
