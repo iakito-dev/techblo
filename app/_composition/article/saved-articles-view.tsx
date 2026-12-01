@@ -251,6 +251,7 @@ export function SavedArticlesView({
                     article={article}
                     overview={summary?.overview ?? null}
                     tags={summary?.tags ?? []}
+                    highlight={query}
                     actions={
                       <SavedCardActions
                         articleId={article.id}
