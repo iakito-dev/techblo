@@ -61,6 +61,14 @@ describe('cardTags', () => {
     ]);
   });
 
+  it('空白区切りの検索語は、いずれかの語を含むタグを寄せる', () => {
+    expect(cardTags(['設計', 'Go', 'SRE', 'gRPC'], undefined, 'sre grpc')).toEqual([
+      { tag: 'SRE', active: false },
+      { tag: 'gRPC', active: false },
+      { tag: '設計', active: false },
+    ]);
+  });
+
   it('空白だけ・長すぎる検索語では並びを変えない', () => {
     expect(cardTags(['A', 'B', 'C', 'D'], undefined, '   ')).toEqual(
       cardTags(['A', 'B', 'C', 'D']),

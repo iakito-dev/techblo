@@ -40,11 +40,35 @@ describe('splitHighlight', () => {
     ]);
   });
 
-  it('空白を含む検索語は語全体で突き合わせる(検索と同じ部分一致)', () => {
+  it('空白区切りの語はそれぞれの一致を強調する(検索と同じ語ごとの部分一致)', () => {
     expect(splitHighlight('React Server Components 移行', 'server components')).toEqual([
       { text: 'React ', match: false },
-      { text: 'Server Components', match: true },
+      { text: 'Server', match: true },
+      { text: ' ', match: false },
+      { text: 'Components', match: true },
       { text: ' 移行', match: false },
+    ]);
+  });
+
+  it('語の並びが本文と逆でも、離れていても強調する', () => {
+    expect(splitHighlight('LLM を使った社内検索の精度', '検索　LLM')).toEqual([
+      { text: 'LLM', match: true },
+      { text: ' を使った社内', match: false },
+      { text: '検索', match: true },
+      { text: 'の精度', match: false },
+    ]);
+  });
+
+  it('一方が他方を含む語は長い語を優先して切り出す', () => {
+    expect(splitHighlight('React Native 入門', 'React Native')).toEqual([
+      { text: 'React', match: true },
+      { text: ' ', match: false },
+      { text: 'Native', match: true },
+      { text: ' 入門', match: false },
+    ]);
+    expect(splitHighlight('TypeScript の型', 'Type TypeScript')).toEqual([
+      { text: 'TypeScript', match: true },
+      { text: ' の型', match: false },
     ]);
   });
 
