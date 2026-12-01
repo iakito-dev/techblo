@@ -19,6 +19,17 @@ export function toTerms(query: string): string[] {
   return normalizeQuery(query).split(/\s+/).filter(Boolean);
 }
 
+/**
+ * 絞り込み語でフィード全体を検索する URL(`/?q=`)。空白だけなら null。
+ * フィードの検索も空白区切りの語ごとの部分一致(AND)なので、同じ語で同じ意味の検索になる。
+ * 語の正規化(NFKC など)はフィード側が行うので、入力のまま渡す(検索欄にもそのまま出る)。
+ */
+export function feedSearchHref(query: string): string | null {
+  const q = query.trim();
+  if (!q) return null;
+  return `/?${new URLSearchParams({ q }).toString()}`;
+}
+
 export function matchesSavedQuery(item: SavedFilterItem, query: string): boolean {
   const terms = toTerms(query);
   if (terms.length === 0) return true;

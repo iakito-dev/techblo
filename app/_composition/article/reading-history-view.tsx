@@ -1,6 +1,6 @@
 'use client';
 
-import { History, Search } from 'lucide-react';
+import { History } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { ArticleActions } from './article-actions';
 import { groupReadHistory, type ReadHistoryGroup } from './reading-history-groups';
 import { SavedSearchInput } from './saved-articles-controls';
 import { matchesSavedQuery } from './saved-articles-filter';
+import { SavedFilterEmptyState } from './saved-filter-empty-state';
 
 /**
  * 閲覧履歴(最近読んだ記事)の一覧。ログイン/ゲスト共用のクライアントビュー(ADR-0041)。
@@ -96,17 +97,7 @@ export function ReadingHistoryView({
           </Button>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-          <div className="bg-bg-surface-2 text-fg-muted grid size-16 place-items-center rounded-xl">
-            <Search className="size-8" />
-          </div>
-          <p className="text-fg-default mt-5 text-lg font-bold text-balance [word-break:auto-phrase]">
-            一致する記事がありません
-          </p>
-          <Button variant="primary" size="md" onClick={() => setQuery('')} className="mt-6">
-            絞り込みをクリア
-          </Button>
-        </div>
+        <SavedFilterEmptyState query={query} onClear={() => setQuery('')} />
       ) : (
         <div className="flex flex-col gap-8">
           {groups.map((group) => (

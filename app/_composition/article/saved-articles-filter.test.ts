@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  feedSearchHref,
   filterAndSortSaved,
   matchesSavedQuery,
   normalizeQuery,
@@ -78,5 +79,20 @@ describe('filterAndSortSaved', () => {
     expect(out).toEqual([]);
     expect(ids(filterAndSortSaved(list, (x) => x, 'b', 'publishedAtDesc'))).toEqual(['b']);
     expect(list).toEqual(copy);
+  });
+});
+
+describe('feedSearchHref', () => {
+  test('絞り込み語でフィードを検索する URL を返す(前後の空白は落とす)', () => {
+    expect(feedSearchHref('  Rust 非同期 ')).toBe('/?q=Rust+%E9%9D%9E%E5%90%8C%E6%9C%9F');
+  });
+
+  test('記号はエンコードする', () => {
+    expect(feedSearchHref('C++ & Go')).toBe('/?q=C%2B%2B+%26+Go');
+  });
+
+  test('空・空白だけなら null', () => {
+    expect(feedSearchHref('')).toBeNull();
+    expect(feedSearchHref('   ')).toBeNull();
   });
 });
