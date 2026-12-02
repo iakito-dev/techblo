@@ -11,6 +11,7 @@ import {
   lt,
   notExists,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 import type { Database } from '@/db/client';
@@ -47,6 +48,7 @@ import {
   TREND_GRAVITY,
   VELOCITY_WINDOW_HOURS,
 } from '../domain/popularity';
+import { splitSearchTerms } from '../domain/search-terms';
 import { type ArticleRow, toArticle } from './article-mapper';
 import { escapeLike } from './escape-like';
 
@@ -77,10 +79,43 @@ export class DrizzleArticleRepository implements ArticleRepository {
   constructor(private readonly db: Database) {}
 
   /**
+   * 検索語 1 語の一致条件。title/description の ILIKE 部分一致(pg_trgm GIN が効く。ADR-0022)・企業名に加え、
+   * AI要約の概要とタグ(どちらもカードに出ている文字)にも部分一致させる。カードは RSS 抜粋ではなく
+   * 概要を出すため、概要やタグにしか語が無い記事は、見えている語で検索しても 0 件になっていた
+   * (例: 「認証」タグの記事が「認証」で見つからない)。要約は ready のものだけ(タグ絞り込みと同じ)。
+   * 行数は記事数と同程度で小さいので、概要は素の ILIKE、タグは jsonb_array_elements_text の展開 + ILIKE で
+   * 足りる(完全一致ではないので tags の GIN は使わない)。
+   */
+  private queryTermMatch(term: string): SQL {
+    const pattern = `%${escapeLike(term)}%`;
+    const summaryRow = this.db
+      .select({ one: sql`1` })
+      .from(articleSummaries)
+      .where(
+        and(
+          eq(articleSummaries.articleId, articles.id),
+          eq(articleSummaries.status, 'ready'),
+          or(
+            ilike(articleSummaries.overview, pattern),
+            sql`exists (select 1 from jsonb_array_elements_text(${articleSummaries.tags}) as t(tag) where t.tag ilike ${pattern})`,
+          ),
+        ),
+      );
+    const match = or(
+      ilike(articles.title, pattern),
+      ilike(articles.description, pattern),
+      ilike(companies.name, pattern),
+      exists(summaryRow),
+    );
+    // or() の戻りは SQL | undefined(引数ありなら実際は常に定義される)
+    return match ?? sql`false`;
+  }
+
+  /**
    * 共通の WHERE 条件: 削除除外 + 企業フィルタ + 期間ウィンドウ(today/week/month) + 未読/既読フィルタ。
    * readFilter は (userId, articleId) の reads 行に対する相関サブクエリ(reads_user_article_uq に乗る)。
    * unread = NOT EXISTS、read = EXISTS。全記事に及ぶ既読集合を取得せず SQL 側で絞るのが肝(ADR-0021)。
-   * query は title/description の ILIKE 部分一致(pg_trgm GIN が効く。ADR-0022)に加え、企業名にも当てる
+   * query は空白区切りの語ごとの部分一致の AND(queryTermMatch)。企業名にも当てる
    * (「LINEヤフー」のように企業名で探す読者向け。企業は数十件で、呼び出し側は常に companies を JOIN 済み)。
    */
   private filters(
@@ -89,7 +124,10 @@ export class DrizzleArticleRepository implements ArticleRepository {
       'companyIds' | 'period' | 'readFilter' | 'query' | 'tag' | 'category'
     >,
   ) {
-    const conditions = [isNull(articles.deletedAt)];
+    // 取り込みを止めた企業(companies.enabled=false)の記事は一覧に出さない。企業一覧(サイドバー・絞り込み・
+    // 設定の「表示する企業」)と /?company= はその企業を存在しない扱いにするため、記事だけが出ると
+    // 読者には非表示にする手段が無かった。呼び出し側は常に companies を JOIN 済み。
+    const conditions = [isNull(articles.deletedAt), eq(companies.enabled, true)];
     if (criteria.companyIds && criteria.companyIds.length > 0) {
       conditions.push(inArray(articles.companyId, criteria.companyIds));
     }
@@ -105,15 +143,10 @@ export class DrizzleArticleRepository implements ArticleRepository {
         .where(and(eq(reads.userId, userId), eq(reads.articleId, articles.id)));
       conditions.push(mode === 'read' ? exists(readRow) : notExists(readRow));
     }
-    if (criteria.query) {
-      const pattern = `%${escapeLike(criteria.query)}%`;
-      const match = or(
-        ilike(articles.title, pattern),
-        ilike(articles.description, pattern),
-        ilike(companies.name, pattern),
-      );
-      // or() の戻りは SQL | undefined(引数ありなら実際は常に定義される)
-      if (match) conditions.push(match);
+    // 空白区切りの語ごとに「どれかの対象列に部分一致」を作り、全語を AND で結ぶ(splitSearchTerms)。
+    // 1 語なら従来の「検索語全体の部分一致」と同じ条件になる。
+    for (const term of splitSearchTerms(criteria.query)) {
+      conditions.push(this.queryTermMatch(term));
     }
     if (criteria.tag) {
       // ready な要約が、canonical タグの類義語のいずれかを含む記事に絞る(ADR-0027)。
@@ -230,7 +263,7 @@ export class DrizzleArticleRepository implements ArticleRepository {
         c.brand_color as "companyBrandColor"
       from ${articles} as a
       join ${companies} as c on c.id = a.company_id
-      where a.deleted_at is null${companyCond}${periodCond('a.published_at')}`;
+      where a.deleted_at is null and c.enabled${companyCond}${periodCond('a.published_at')}`;
     const userSelect = sql`
       select
         ufa.id as "id", ufa.url as "url", ufa.title as "title", ufa.description as "description",
@@ -326,6 +359,7 @@ export class DrizzleArticleRepository implements ArticleRepository {
         join ${companies} as c on c.id = a.company_id
         join ${articleSummaries} as s on s.article_id = a.id
         where a.deleted_at is null
+          and c.enabled
           and s.status = 'ready'
           and s.category in (${categoriesCond})
           ${companyCond}
@@ -370,6 +404,7 @@ export class DrizzleArticleRepository implements ArticleRepository {
         where t.tag in (select tag from target)
       ) as m
       where a.deleted_at is null
+        and c.enabled
         and s.status = 'ready'
         and a.id <> ${id}::uuid
         and m.overlap > 0
@@ -397,9 +432,11 @@ export class DrizzleArticleRepository implements ArticleRepository {
     const result = await this.db.execute(sql`
       select t.tag as "tag", count(distinct a.id)::int as "count"
       from ${articles} as a
+      join ${companies} as c on c.id = a.company_id
       join ${articleSummaries} as s on s.article_id = a.id
       cross join lateral jsonb_array_elements_text(s.tags) as t(tag)
       where a.deleted_at is null
+        and c.enabled
         and s.status = 'ready'
         and btrim(t.tag) <> ''
         ${sinceCondition}
@@ -417,7 +454,11 @@ export class DrizzleArticleRepository implements ArticleRepository {
    * companyIds 指定時は購読スコープ/企業フィルタと同じ絞り込みを適用する(既存の件数表示と揃える)。
    */
   async countByCategory(companyIds?: CompanyId[]): Promise<CategoryCounts> {
-    const conditions = [isNull(articles.deletedAt), eq(articleSummaries.status, 'ready')];
+    const conditions = [
+      isNull(articles.deletedAt),
+      eq(companies.enabled, true),
+      eq(articleSummaries.status, 'ready'),
+    ];
     if (companyIds && companyIds.length > 0) {
       conditions.push(inArray(articles.companyId, companyIds));
     }
@@ -426,6 +467,7 @@ export class DrizzleArticleRepository implements ArticleRepository {
       .select({ category: articleSummaries.category, count: count() })
       .from(articleSummaries)
       .innerJoin(articles, eq(articles.id, articleSummaries.articleId))
+      .innerJoin(companies, eq(articles.companyId, companies.id))
       .where(and(...conditions))
       .groupBy(articleSummaries.category);
 

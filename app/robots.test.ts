@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import robots from './robots';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+function disallowedForAll(): string[] {
+  const rules = robots().rules;
+  const list = Array.isArray(rules) ? rules : [rules];
+  const all = list.find((rule) => rule.userAgent === '*');
+  const disallow = all?.disallow ?? [];
+  return Array.isArray(disallow) ? disallow : [disallow];
+}
+
+describe('robots', () => {
+  test('プレビュー・開発ではすべてのクロールを拒否する', () => {
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('NODE_ENV', 'development');
+    expect(disallowedForAll()).toEqual(['/']);
+  });
+
+  // ページのメタで noindex にしている読者ごとの画面は、クロール自体も止める(サーバーの CPU を使わせない)
+  test('本番では認証・読者ごとのページと内部 API を拒否する', () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect(disallowedForAll()).toEqual(
+      expect.arrayContaining([
+        '/api/',
+        '/login',
+        '/signup',
+        '/settings',
+        '/bookmarks',
+        '/favorites',
+        '/history',
+      ]),
+    );
+  });
+
+  test('本番では公開ページ(フィード・記事・タグ)を拒否しない', () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const disallow = disallowedForAll();
+    for (const path of ['/', '/a/', '/tags', '/about']) {
+      expect(disallow).not.toContain(path);
+    }
+  });
+});

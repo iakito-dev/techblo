@@ -23,6 +23,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { CompanyFavicon } from '@/components/ui/company-favicon';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CATEGORY_DEFINITIONS } from '@/shared/categories';
+import { formatCount } from '@/shared/text';
 import { cn } from '@/shared/utils';
 
 /** サイドバーに出す企業(購読企業=フォルダ相当)。 */
@@ -56,7 +57,8 @@ const READ_FILTERS = [
 
 /**
  * Dewey 風の左サイドバー(lg+ のみ表示)。
- * ロゴ+アカウント / ライブラリ / フィルタ(既読状態 + 購読企業, 実件数) / フォルダ(仮) / カテゴリ / 下部ユーティリティ。
+ * ロゴ / ライブラリ / フィルタ(既読状態 + 購読企業・マイフィード, 実件数) / フォルダ(仮) / カテゴリ / 下部ユーティリティ。
+ * アカウント導線はトップバー(feed-topbar.tsx の TopbarAuth)が持つ。
  * 企業フォルダは `/?company=slug` への遷移でフィードを絞り込む。モバイルは Header + MobileNav が担う。
  */
 export function AppSidebar({
@@ -174,7 +176,7 @@ export function AppSidebar({
                       <CompanyFavicon url={c.siteUrl} name={c.name} />
                       <span className="min-w-0 flex-1 truncate">{c.name}</span>
                       <span className="text-fg-muted shrink-0 text-xs tabular-nums">
-                        {c.articleCount}
+                        {formatCount(c.articleCount)}
                       </span>
                     </Link>
                   );
@@ -211,7 +213,7 @@ export function AppSidebar({
                         <CompanyFavicon url={f.siteUrl ?? ''} name={f.title} />
                         <span className="min-w-0 flex-1 truncate">{f.title}</span>
                         <span className="text-fg-muted shrink-0 text-xs tabular-nums">
-                          {f.articleCount}
+                          {formatCount(f.articleCount)}
                         </span>
                       </Link>
                     );

@@ -11,7 +11,7 @@ const summary = (status: ArticleSummary['status']): ArticleSummary => ({
   overview: '概要',
   bullets: [{ heading: '背景', detail: '詳細です。' }],
   tags: ['React'],
-  category: null,
+  category: 'ai',
   model: 'test-model',
   source: 'rss_excerpt',
   status,
@@ -25,7 +25,7 @@ const run = (found: ArticleSummary | null) => {
 };
 
 describe('getSummary', () => {
-  it('status=ready の要約は表示 DTO に変換して返す(category/source は含めない)', async () => {
+  it('status=ready の要約は表示 DTO に変換して返す(source は含めない)', async () => {
     const { findByArticleId, result } = run(summary('ready'));
     expect(await result).toEqual({
       ok: true,
@@ -34,11 +34,17 @@ describe('getSummary', () => {
         overview: '概要',
         bullets: [{ heading: '背景', detail: '詳細です。' }],
         tags: ['React'],
+        category: 'ai',
         model: 'test-model',
         generatedAt: new Date('2026-01-01T00:00:00Z'),
       },
     });
     expect(findByArticleId).toHaveBeenCalledExactlyOnceWith(articleId);
+  });
+
+  it('未分類の要約は category を null で返す', async () => {
+    const { result } = run({ ...summary('ready'), category: null });
+    expect(await result).toMatchObject({ ok: true, value: { category: null } });
   });
 
   it('status=failed の要約は null(UI がセクションを出さない)', async () => {

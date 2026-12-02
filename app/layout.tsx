@@ -5,6 +5,7 @@ import { Inter, Newsreader, Noto_Sans_JP, Outfit } from 'next/font/google';
 import { GuestSavesMigrator } from '@/app/_composition/article/guest-saves-migrator';
 import { ThemedToaster } from '@/components/layout/themed-toaster';
 import { env } from '@/lib/env';
+import { OPENSEARCH_PATH, OPENSEARCH_TITLE } from '@/lib/opensearch';
 import { SITE_DESCRIPTION, SITE_SOCIAL_DESCRIPTION } from '@/lib/seo';
 import { resolveBaseUrl } from '@/lib/site-url';
 import { Providers } from './providers';
@@ -109,6 +110,14 @@ export default function RootLayout({
       className={`${inter.variable} ${notoSansJp.variable} ${outfit.variable} ${newsreader.variable}`}
     >
       <body className="bg-bg-app text-fg-default min-h-dvh antialiased">
+        {/* アドレスバーからフィード検索を引けるようにする(lib/opensearch.ts)。Metadata API に
+            rel="search" の項目が無いので要素で置く(React が <head> へ移す)。 */}
+        <link
+          rel="search"
+          type="application/opensearchdescription+xml"
+          href={OPENSEARCH_PATH}
+          title={OPENSEARCH_TITLE}
+        />
         {/* 画面最上部のローディングバー・PostHog 等のクライアント provider(app/providers.tsx) */}
         <Providers
           posthog={{ key: env.NEXT_PUBLIC_POSTHOG_KEY, host: env.NEXT_PUBLIC_POSTHOG_HOST }}

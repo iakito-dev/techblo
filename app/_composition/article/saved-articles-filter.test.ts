@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+  feedSearchHref,
   filterAndSortSaved,
   matchesSavedQuery,
   normalizeQuery,
@@ -57,6 +58,16 @@ describe('filterAndSortSaved', () => {
     expect(ids(filterAndSortSaved(list, (x) => x, '', 'savedAt'))).toEqual(['a', 'b', 'c']);
   });
 
+  test('savedAtAsc は入力順(保存した日の新しい順)の逆にする', () => {
+    expect(ids(filterAndSortSaved(list, (x) => x, '', 'savedAtAsc'))).toEqual(['c', 'b', 'a']);
+  });
+
+  test('savedAtAsc でも絞り込みを先にかけ、入力配列は変更しない', () => {
+    const copy = [...list];
+    expect(ids(filterAndSortSaved(list, (x) => x, 'b', 'savedAtAsc'))).toEqual(['b']);
+    expect(list).toEqual(copy);
+  });
+
   test('公開日の降順・昇順', () => {
     expect(ids(filterAndSortSaved(list, (x) => x, '', 'publishedAtDesc'))).toEqual(['b', 'a', 'c']);
     expect(ids(filterAndSortSaved(list, (x) => x, '', 'publishedAtAsc'))).toEqual(['c', 'a', 'b']);
@@ -68,5 +79,20 @@ describe('filterAndSortSaved', () => {
     expect(out).toEqual([]);
     expect(ids(filterAndSortSaved(list, (x) => x, 'b', 'publishedAtDesc'))).toEqual(['b']);
     expect(list).toEqual(copy);
+  });
+});
+
+describe('feedSearchHref', () => {
+  test('絞り込み語でフィードを検索する URL を返す(前後の空白は落とす)', () => {
+    expect(feedSearchHref('  Rust 非同期 ')).toBe('/?q=Rust+%E9%9D%9E%E5%90%8C%E6%9C%9F');
+  });
+
+  test('記号はエンコードする', () => {
+    expect(feedSearchHref('C++ & Go')).toBe('/?q=C%2B%2B+%26+Go');
+  });
+
+  test('空・空白だけなら null', () => {
+    expect(feedSearchHref('')).toBeNull();
+    expect(feedSearchHref('   ')).toBeNull();
   });
 });

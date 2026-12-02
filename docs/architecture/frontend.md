@@ -196,16 +196,27 @@ export function SettingsForm() {
 
 ```
 app/
-├── (public)/          ← 認証不要
-│   ├── layout.tsx     ← ヘッダー、フィルタ等
-│   └── page.tsx       ← トップ
-├── (auth)/            ← 認証必要(layoutでguard)
-│   ├── layout.tsx     ← requireSession() でガード
-│   ├── bookmarks/page.tsx
-│   ├── favorites/page.tsx
-│   └── settings/page.tsx
-└── (marketing)/       ← LP、利用規約等(将来)
+├── (app)/                  ← アプリのシェル(Header / Sidebar / MobileNav / キーボードショートカット)を共有
+│   ├── layout.tsx          ← シェルを保持し、子ルート間の遷移で再マウントしない
+│   ├── page.tsx            ← フィード(企業・タグ・カテゴリ・検索・未読/既読・人気順は ?company= 等のクエリ)
+│   ├── a/[id]/page.tsx     ← 記事ページ(ADR-0036)
+│   ├── bookmarks/page.tsx  ← あとで読む
+│   ├── favorites/page.tsx  ← お気に入り
+│   ├── history/page.tsx    ← 閲覧履歴(ADR-0041)
+│   ├── settings/           ← 設定(page.tsx + companies / feeds / appearance / support)
+│   ├── loading.tsx・error.tsx・not-found.tsx
+├── tags/page.tsx           ← タグから探す(ADR-0040)
+├── login/page.tsx          ← OAuth 開始画面(signup/ は /login へのリダイレクト)
+├── lp/page.tsx             ← LP(ライト固定)
+├── about/・privacy/・terms/ ← 運営者情報・規約(components/legal/legal-shell.tsx)
+├── feed.xml/route.ts       ← 公開 RSS(companies/[slug]/feed.xml も。ADR-0039)
+├── api/                    ← auth / healthz / revalidate / zenn-icon
+└── layout.tsx・not-found.tsx・error.tsx・robots.ts・sitemap.ts・manifest.ts
 ```
+
+- `(app)/` 配下は認証で門前払いしない。ゲストもブックマーク・お気に入り・既読を localStorage、表示する企業を Cookie で使え、ログイン時に DB へマージする(ADR-0017)。ログインが必須なのはマイフィード(`/settings/feeds`)の登録など、個別の操作だけ
+- 企業ページ(`/companies`, `/companies/[slug]`)は廃止し、`next.config.ts` のリダイレクトでフィードの企業絞り込み(`/?company=`)へ寄せる(ADR-0048)
+- 以前この節は MVP 前の計画(`(public)` / 認証ガード付きの `(auth)` / 将来の `(marketing)`)のままで、実際のルート構成と食い違っていた
 
 ### Parallel Routes / Intercepting Routes
 
@@ -221,6 +232,11 @@ MVPでは使わない。複雑度を上げないため。
 - `loading.tsx` ← Suspense fallback、skeleton表示
 - `error.tsx` ← error boundary、リトライUI
 - `not-found.tsx` ← 404
+  - ルート直下の `app/not-found.tsx`(シェル外のページと、どのルートにも一致しない URL)は、法的ページと同じくモバイルは `Header`、デスクトップは `DesktopHomeBar`(ロゴ)を載せる。切れたリンクから直接着地しても何のサイトか分かるようにするため。`(app)/not-found.tsx` はアプリのシェルが受ける
+
+### サイトアイコン
+
+Next のファイル規約で置く: `app/icon.svg`(主)・`app/favicon.ico`(16/32/48px。`icon.svg` を描き出して PNG 埋め込みの ICO にしたもの)・`app/apple-icon.tsx`(180px)・`app/maskable-icon/`(PWA)。`favicon.ico` は `<link>` を読まずに `/favicon.ico` を直接取りに来るクライアント(フィードリーダー・リンクのプレビュー・古い Safari)向けで、以前は無く 404 になっていた。マークを変えたら `icon.svg` と合わせて描き直す。
 
 ## 7. UI コンポーネント階層
 

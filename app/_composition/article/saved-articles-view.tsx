@@ -1,6 +1,6 @@
 'use client';
 
-import { Bookmark, Heart, Search } from 'lucide-react';
+import { Bookmark, Heart } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState, useTransition } from 'react';
 import { toast } from 'sonner';
@@ -14,6 +14,7 @@ import { FEED_GAP_CLASS } from '@/features/feed/web/feed-grid-classes';
 import { ActionButtons } from './article-actions';
 import { SavedSearchInput, SavedSortDropdown } from './saved-articles-controls';
 import { filterAndSortSaved, type SavedSort } from './saved-articles-filter';
+import { SavedFilterEmptyState } from './saved-filter-empty-state';
 import { trackSaveChange } from './track-save';
 import { type GuestSaveKind, setGuestSave, useGuestSaves } from './use-guest-saves';
 
@@ -166,6 +167,19 @@ export function SavedArticlesView({
     });
   }
 
+  /**
+   * あとで読むの一覧でお気に入りに追加したときの「昇格」導線(ADR-0006 のシナリオ B:
+   * 読み終えた記事のうち良かったものをお気に入りへ移し、あとで読むからは外す)。
+   * 自動では外さず、トーストの操作で選べるようにする(両方に残したい人もいるため)。
+   * 外す操作は通常の解除と同じ Undo フローに乗せる。
+   */
+  function handlePromote(articleId: string) {
+    toast.success('お気に入りに追加しました', {
+      duration: UNDO_DURATION,
+      action: { label: 'あとで読むから外す', onClick: () => handleUnsave(articleId) },
+    });
+  }
+
   const bookmarkedSet = new Set(bookmarkedIds);
   const favoritedSet = new Set(favoritedIds);
 
@@ -208,17 +222,7 @@ export function SavedArticlesView({
           </Button>
         </div>
       ) : matchedCount === 0 && isFiltering ? (
-        <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-          <div className="bg-bg-surface-2 text-fg-muted grid size-16 place-items-center rounded-xl">
-            <Search className="size-8" />
-          </div>
-          <p className="text-fg-default mt-5 text-lg font-bold text-balance [word-break:auto-phrase]">
-            一致する記事がありません
-          </p>
-          <Button variant="primary" size="md" onClick={() => setQuery('')} className="mt-6">
-            絞り込みをクリア
-          </Button>
-        </div>
+        <SavedFilterEmptyState query={query} onClear={() => setQuery('')} />
       ) : (
         <>
           <div className={`feed-grid ${FEED_GAP_CLASS}`}>
@@ -238,6 +242,7 @@ export function SavedArticlesView({
                     article={article}
                     overview={summary?.overview ?? null}
                     tags={summary?.tags ?? []}
+                    highlight={query}
                     actions={
                       <SavedCardActions
                         articleId={article.id}
@@ -249,6 +254,9 @@ export function SavedArticlesView({
                             : bookmarkedSet.has(article.id)
                         }
                         onUnsave={() => handleUnsave(article.id)}
+                        onPromote={
+                          kind === 'bookmark' ? () => handlePromote(article.id) : undefined
+                        }
                       />
                     }
                   />
@@ -256,11 +264,17 @@ export function SavedArticlesView({
               );
             })}
           </div>
-          {/* 件数が少ないと左上に寄って空白が広がるため、薄い補足で「これから増える」ことを示す */}
+          {/* 件数が少ないと左上に寄って空白が広がるため、控えめな補足で「これから増える」ことを示す(読ませる文なので fg-muted) */}
+          {/* 中央寄せの 1〜2 行なので、既定の折り返しだとモバイル幅でリンクが「フィ / ードを見る →」と
+              語の途中で割れていた。本文は文節単位で折り、リンクは 1 語として折り返さない。
+              リンクは 14px の 1 行で 24px(WCAG 2.5.8)に届かないため、py + 同量の負マージンで当たり判定だけ広げる */}
           {visibleCount <= 2 && !isFiltering && (
-            <p className="text-fg-subtle mt-8 text-center text-sm">
+            <p className="text-fg-muted mt-8 text-center text-sm text-balance [word-break:auto-phrase]">
               {emptyHint}。
-              <Link href="/" className="text-accent ml-1 hover:underline">
+              <Link
+                href="/"
+                className="text-accent -my-1 ml-1 inline-block py-1 whitespace-nowrap hover:underline"
+              >
                 フィードを見る →
               </Link>
             </p>
@@ -282,12 +296,15 @@ function SavedCardActions({
   isGuest,
   otherInitial,
   onUnsave,
+  onPromote,
 }: {
   articleId: string;
   kind: SavedKind;
   isGuest: boolean;
   otherInitial: boolean;
   onUnsave: () => void;
+  /** もう一方の種別(お気に入り)を追加したときに呼ぶ。あとで読むの一覧でだけ渡す。 */
+  onPromote?: () => void;
 }) {
   const otherKind: SavedKind = kind === 'bookmark' ? 'favorite' : 'bookmark';
   const guestOther = useGuestSaves(otherKind);
@@ -298,7 +315,9 @@ function SavedCardActions({
 
   function toggleOther() {
     if (isGuest) {
-      trackSaveChange(otherKind, articleId, guestOther.toggle(articleId), true);
+      const saved = guestOther.toggle(articleId);
+      trackSaveChange(otherKind, articleId, saved, true);
+      if (saved) onPromote?.();
       return;
     }
     const next = !otherActive;
@@ -318,6 +337,9 @@ function SavedCardActions({
         return;
       }
       trackSaveChange(otherKind, articleId, next, false);
+      // 昇格トーストは保存の成功後に出す。楽観的に出すと、失敗時に「あとで読むから外す」を押した記事が
+      // どちらの一覧にも残らなくなる
+      if (next) onPromote?.();
     });
   }
 
