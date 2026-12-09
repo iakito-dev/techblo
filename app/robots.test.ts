@@ -43,4 +43,23 @@ describe('robots', () => {
       expect(disallow).not.toContain(path);
     }
   });
+
+  test('本番では SEO・被リンク収集系クローラーを全面拒否する', () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const rules = robots().rules;
+    const list = Array.isArray(rules) ? rules : [rules];
+    const blocked = list.find((rule) => Array.isArray(rule.userAgent));
+    expect(blocked?.userAgent).toEqual(
+      expect.arrayContaining(['SERankingBacklinksBot', 'AhrefsBot', 'SemrushBot']),
+    );
+    expect(blocked?.disallow).toBe('/');
+  });
+
+  test('本番では一般クローラーに巡回間隔を指定する', () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const rules = robots().rules;
+    const list = Array.isArray(rules) ? rules : [rules];
+    const all = list.find((rule) => rule.userAgent === '*');
+    expect(all?.crawlDelay).toBeGreaterThan(0);
+  });
 });
