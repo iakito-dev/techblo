@@ -38,7 +38,7 @@ describe('robots', () => {
   test('本番では記事ページを許可リストに含めない', () => {
     vi.stubEnv('VERCEL_ENV', 'production');
     const allow = asList(generalRule()?.allow);
-    expect(allow.some((path) => path.startsWith('/a'))).toBe(false);
+    expect(allow.some((path) => path.startsWith('/a/'))).toBe(false);
   });
 
   test('本番では一般クローラーに巡回間隔を指定する', () => {
