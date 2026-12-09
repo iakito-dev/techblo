@@ -14,6 +14,9 @@ import type { ArticleSummaryRepository } from '../domain/article-summary-reposit
 /** 分類の再試行間隔。この期間を過ぎた未分類は再度分類対象にする(連続失敗の抑制)。 */
 const RECLASSIFY_AFTER_MS = 24 * 60 * 60 * 1000;
 
+/** 要約に失敗した記事を再試行するまでの間隔。 */
+const RETRY_FAILED_AFTER_MS = 6 * 60 * 60 * 1000;
+
 /**
  * 保存済み bullets をドメイン形({heading, detail})へ。
  * 旧データ(見出しのみの string[])は detail 空で吸収し、UI 側で見出しだけ表示できるようにする。
@@ -98,7 +101,10 @@ export class DrizzleArticleSummaryRepository implements ArticleSummaryRepository
   }
 
   async listPendingArticleIds(limit: number): Promise<ArticleId[]> {
-    // 未要約(LEFT JOIN で要約行が無い)または status='failed'(再試行対象)を新着順で。
+    // 未要約(LEFT JOIN で要約行が無い)を新着順で先に、failed は一定時間おいてから再試行する。
+    // failed を毎回先頭付近で再試行すると、恒常的に失敗する記事が枠を占有して
+    // 後続の未要約記事が処理されず、生成が止まって見える。
+    const retryBefore = new Date(Date.now() - RETRY_FAILED_AFTER_MS);
     const rows = await this.db
       .select({ id: articles.id })
       .from(articles)
@@ -106,10 +112,16 @@ export class DrizzleArticleSummaryRepository implements ArticleSummaryRepository
       .where(
         and(
           isNull(articles.deletedAt),
-          or(isNull(articleSummaries.id), eq(articleSummaries.status, 'failed')),
+          or(
+            isNull(articleSummaries.id),
+            and(
+              eq(articleSummaries.status, 'failed'),
+              lt(articleSummaries.generatedAt, retryBefore),
+            ),
+          ),
         ),
       )
-      .orderBy(sql`${articles.publishedAt} desc`)
+      .orderBy(sql`(${articleSummaries.id} is not null) asc`, sql`${articles.publishedAt} desc`)
       .limit(limit);
     return rows.map((r) => asArticleId(r.id));
   }
