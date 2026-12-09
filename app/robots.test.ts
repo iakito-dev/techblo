@@ -36,6 +36,12 @@ describe('robots', () => {
     );
   });
 
+  // クエリ付きの URL はキャッシュが効かず毎回描画されるので、クロール対象から外す
+  test('本番ではクエリ付きの URL を拒否する', () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect(disallowedForAll()).toContain('/*?');
+  });
+
   test('本番では公開ページ(フィード・記事・タグ)を拒否しない', () => {
     vi.stubEnv('VERCEL_ENV', 'production');
     const disallow = disallowedForAll();

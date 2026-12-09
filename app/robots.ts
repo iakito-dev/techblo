@@ -51,6 +51,9 @@ export default function robots(): MetadataRoute.Robots {
           '/bookmarks',
           '/favorites',
           '/history',
+          // クエリ付き(?q= 検索 / ?sort= / ?company= / ?period= / ?tag= / ?page=)は canonical が / で
+          // インデックス価値が無い一方、キャッシュが効かず毎回サーバーで描画される。クローラーに辿らせない。
+          '/*?',
         ],
       },
       {
