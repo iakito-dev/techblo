@@ -23,9 +23,9 @@ const CRAWL_DELAY_SECONDS = 10;
 /**
  * robots.txt を生成する(App Router のファイル規約)。
  *
- * プレビュー/開発デプロイは全拒否にして、本番ドメイン以外が検索結果に出るのを防ぐ
- * (重複コンテンツ・誤クロール対策)。本番は公開ページのみ許可し、ユーザー固有・
- * 認証・API のパスはクロール対象から外す。
+ * プレビュー/開発デプロイは全拒否にして、本番ドメイン以外が検索結果に出るのを防ぐ。
+ * 本番はトップ(/)と固定の案内ページ(/about /privacy /terms)だけを許可し、記事ページを含む
+ * それ以外は拒否する(Vercel Hobby の無料枠を守るため)。sitemap は記事 URL を含むので載せない。
  */
 export default function robots(): MetadataRoute.Robots {
   const baseUrl = resolveBaseUrl();
@@ -38,23 +38,13 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: '/',
+        // 検索流入はトップ(/)だけで十分(運営方針: サービスを広げる目的ではない)。記事ページ(/a/[id]、約4,000件)や
+        // 検索・ソートなどのクエリ付き URL は、巡回されるたびにサーバー描画で Active CPU / Fast Origin Transfer を
+        // 消費し Hobby 枠を圧迫するので、トップと固定の案内ページ以外は拒否する。
+        // `/$` は「ちょうど /」だけを許可する(最長一致で Disallow: / より優先される)。
+        allow: ['/$', '/about', '/privacy', '/terms'],
+        disallow: '/',
         crawlDelay: CRAWL_DELAY_SECONDS,
-        // 認証・ユーザー固有ページ・内部 API はインデックスさせない(検索流入の価値がなく、
-        // ?q= 等のパラメータ違いでクロール枠を浪費させない)。閲覧履歴(/history)も読者ごとのページで、
-        // メタの noindex だけではクロール自体は止まらず、リクエスト時描画の CPU を使われる。
-        disallow: [
-          '/api/',
-          '/login',
-          '/signup',
-          '/settings',
-          '/bookmarks',
-          '/favorites',
-          '/history',
-          // クエリ付き(?q= 検索 / ?sort= / ?company= / ?period= / ?tag= / ?page=)は canonical が / で
-          // インデックス価値が無い一方、キャッシュが効かず毎回サーバーで描画される。クローラーに辿らせない。
-          '/*?',
-        ],
       },
       {
         // 2026-11 に SERankingBacklinksBot が / を 1 日 9,000 回前後叩き、Vercel Hobby の
@@ -63,7 +53,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: '/',
       },
     ],
-    sitemap: `${baseUrl}/sitemap.xml`,
     host: baseUrl,
   };
 }
