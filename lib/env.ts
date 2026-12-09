@@ -33,7 +33,7 @@ export const env = createEnv({
     // AI記事要約(ADR-0026)。未設定なら要約生成は無効(NotConfigured クライアント)。
     // 表示・取得は要約が無ければセクション非表示になるだけなので、未設定でもアプリは動く。
     GEMINI_API_KEY: z.string().optional(),
-    // 使用モデル ID。未設定時は lib/ai のデフォルト(gemini-3.1-flash-lite)。
+    // 使用モデル ID。未設定時は lib/ai のデフォルト(gemini-3.5-flash-lite)。
     AI_SUMMARY_MODEL: z.string().optional(),
 
     // 取込 cron(trigger.dev)→ /api/revalidate のフィードキャッシュ即時無効化を保護する共有シークレット。

@@ -12,7 +12,7 @@ import { generateText } from 'ai';
  */
 
 /** AI_SUMMARY_MODEL 未設定時のデフォルト。最新の正確な ID は Google AI Studio で確認すること。 */
-export const DEFAULT_SUMMARY_MODEL = 'gemini-3.1-flash-lite';
+export const DEFAULT_SUMMARY_MODEL = 'gemini-3.5-flash-lite';
 
 export type LlmCompletionInput = {
   system?: string;
@@ -57,7 +57,8 @@ class GeminiLlmClient implements LlmTextClient {
       providerOptions: {
         // 3行要約に思考(thinking)は不要。既定で有効な思考が小さい出力枠を食い尽くし、
         // 本文テキストが空になるのを防ぐ(コスト・レイテンシも削減)。
-        google: { thinkingConfig: { thinkingBudget: 0 } },
+        // 3.5 系は thinkingBudget を 400 で拒否するため thinkingLevel で最小化する。
+        google: { thinkingConfig: { thinkingLevel: 'minimal' } },
       },
     });
     return text;
